@@ -14,10 +14,13 @@ public class TaxTable {
         this.rates = Map.copyOf(rates);
     }
 
+    /** EU 2026 rates: DE 19, FR 20, IE 23, "" (no country, e.g. export) 0; anything else is unknown. */
     public static TaxTable defaults() {
         return new TaxTable(Map.of(
                 "DE", Percent.of(19),
-                "FR", Percent.of(20)
+                "FR", Percent.of(20),
+                "IE", Percent.of(23),
+                "", Percent.of(0)
         ));
     }
 
