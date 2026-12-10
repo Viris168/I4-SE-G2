@@ -17,3 +17,35 @@ Observations:
 - `IdGeneratorTest` keeps the issued ids in a static `Set`, as the lab asks, so the 200 repetitions can detect a collision across invocations.
 
 Run: `./mvnw -q test -Dtest='*ParamTest,IdGeneratorTest'` (expected 221 tests; 232 with Task 1).
+
+## Challenge (partial: the parts that do not need Tasks 3 to 5)
+
+Production code added in `src/main`:
+
+- `PriceClient`: `currentPrice(sku)` calls `GET {shop.price-api.base-url}/prices/{sku}` and returns
+  `Money` from the `amount` and `currency` fields; a 5xx answer becomes `PriceUnavailableException`
+  with the status code as message. It takes a `RestClient.Builder`, so Task 5's `@RestClientTest`
+  with `MockRestServiceServer` can bind to it. Needs `spring-boot-starter-restclient` (added to pom.xml).
+- `PriceUnavailableException(String message)`.
+- `application.yml`: the key `shop.pricing.base-url` is renamed `shop.price-api.base-url`, the name the
+  lab uses in `application-test.yml` and in the Task 5 test.
+
+Done:
+
+- **Consumer contract** (`service/PriceClientPactTest`, Pact JVM 4.7.7): two interactions, a 200 with
+  regex matchers on `amount` and `currency` (the only fields `PriceClient` reads), and a 503. Running it
+  writes `target/pacts/shop-price-api.json`; the committed copy is `src/test/resources/pacts/shop-price-api.json`.
+  Run: `./mvnw -q test -Dtest=PriceClientPactTest`.
+- **Regression #103** (`regression/Bug103DiscountRoundingTest`): green from the first run, because the
+  team-written `PricingService.discounted` never had the starter's `HALF_EVEN` bug (it rounds through
+  `Money`, `HALF_UP`). The second test (15 % off 0.50 = 0.43) is the case that fails with any `HALF_EVEN`
+  rounding; 33 % off 10.00 is exactly 6.70 in both modes.
+  Run: `./mvnw -q test -Dtest='edu.itc.shop.regression.**'` (the lab's `regression.*` matches nothing in Surefire 3.5).
+- **Mutation testing**: see `MUTATION.md` (72 % → 98 %, for the classes that exist so far).
+
+Still waiting:
+
+- Regression #101 and #102 need `ProductService.restock` and `search` (Task 3).
+- The Playwright e2e test needs a product page (`/products/KB-01` with an Add to cart button),
+  `ProductRepository.findBySku` and a `SecurityConfig` that lets the page through (Task 4).
+- `MUTATION.md` must be refreshed once `ProductService` and its tests exist.
