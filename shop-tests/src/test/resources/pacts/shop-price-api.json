@@ -1,0 +1,91 @@
+{
+  "consumer": {
+    "name": "shop"
+  },
+  "interactions": [
+    {
+      "description": "a request for the current price of KB-01",
+      "key": "4bf121bc",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "product KB-01 has a price"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/prices/KB-01"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "amount": "49.90",
+            "currency": "EUR"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.amount": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "\\d+\\.\\d{2}"
+                }
+              ]
+            },
+            "$.currency": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "[A-Z]{3}"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "description": "a request for a price while the service is down",
+      "key": "6ad4bf8b",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "the price service is unavailable"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/prices/KB-01"
+      },
+      "response": {
+        "status": 503
+      },
+      "transport": "http",
+      "type": "Synchronous/HTTP"
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.7.7"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    }
+  },
+  "provider": {
+    "name": "price-api"
+  }
+}
