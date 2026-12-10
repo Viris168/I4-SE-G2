@@ -18,6 +18,59 @@ Observations:
 
 Run: `./mvnw -q test -Dtest='*ParamTest,IdGeneratorTest'` (expected 221 tests; 232 with Task 1).
 
+## Task 3: ProductService unit tests with Mockito
+
+Production code added in `src/main` (the starter classes were empty stubs):
+
+- `ProductService(ProductRepository, PriceClient, Clock)`: `create` (price first, then save with
+  `createdAt = clock.instant()`), `get` (`ProductNotFoundException` "Product 42 not found"),
+  `search` (null/blank lists all, else `findByNameContainingIgnoreCase`), `restock(id, delta)`
+  (`InsufficientStockException` if the stock would drop below zero, nothing saved).
+- `ProductRepository extends JpaRepository<Product, Long>` with `findByNameContainingIgnoreCase`,
+  `countByPriceCentsLessThan`, `findBySku`.
+- `Product`: a `(sku, name, priceCents, stock)` constructor, `createdAt` with `markCreatedAt(Instant)`, and
+  `changeStock(int)`.
+- `Money.ZERO`, listed in the lab's class overview but missing from Task 1.
+- `MoneyFormatter(Locale).format(Money)`: `"49,90 €"` for `Locale.GERMANY`, using a plain space (the JDK's
+  currency format would put a non-breaking space before `€`).
+- `ProductDto(id, sku, name, priceCents, stock)` with `from(Product)`, `CreateProduct(@NotBlank sku, @NotBlank name)`,
+  and messages for the two exceptions.
+- `ShopApplication`: a `Clock` bean (`Clock.systemUTC()`) so `ProductService` can be injected.
+
+Known bug left in on purpose (challenge #102): `search` does not trim the query, as the lab's starter
+describes. Under "If a test reveals a genuine bug, write it down; the challenge is where you fix bugs", the
+fix belongs to the regression test `bug102_...`. `restock` already rejects every negative result, because
+Task 3 requires `restock(id, -10)` on stock 5 to throw, so #101 will most likely be green on its first run
+(like #103).
+
+Test helpers: `testing/ProductBuilder` (`aProduct().withSku(..).withStock(..).build()`, valid defaults,
+a random default SKU, and `withId` for mocked repositories only) and `testing/Products` (object mother:
+`keyboard()`, `soldOutMouse()`).
+
+What is mocked: only the boundaries, `ProductRepository` and `PriceClient`. `ProductService`, `Product`,
+`Money` and the `Clock` (`Clock.fixed`) are real.
+
+### Strict stubs incident
+
+`getReturnsExistingProduct` stubbed `prices.currentPrice("KB-01")` although `get` never calls the price
+API. `MockitoExtension` uses strict stubs by default, so the test fails even though its assertions pass:
+
+```
+[ERROR] edu.itc.shop.service.ProductServiceTest.getReturnsExistingProduct -- Time elapsed: 0.113 s <<< ERROR!
+org.mockito.exceptions.misusing.UnnecessaryStubbingException:
+
+Unnecessary stubbings detected.
+Clean & maintainable test code requires zero unnecessary code.
+Following stubbings are unnecessary (click to navigate to relevant line of code):
+  1. -> at edu.itc.shop.service.ProductServiceTest$Get.getReturnsExistingProduct(ProductServiceTest.java:97)
+Please remove unnecessary stubbings or use 'lenient' strictness. More info: javadoc for UnnecessaryStubbingException class.
+```
+
+Fix: the stub is removed, not made `lenient()`. It was noise. Keeping it would suggest `get` depends on
+the price API, and lenient stubbing would hide that kind of mistake in future tests.
+
+Run: `./mvnw -q test -Dtest='ProductServiceTest,MoneyFormatterSpyTest'` (9 + 2 tests).
+
 ## Challenge (partial: the parts that do not need Tasks 3 to 5)
 
 Production code added in `src/main`:
