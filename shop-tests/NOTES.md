@@ -102,3 +102,34 @@ Still waiting:
 - The Playwright e2e test needs a product page (`/products/KB-01` with an Add to cart button),
   `ProductRepository.findBySku` and a `SecurityConfig` that lets the page through (Task 4).
 - `MUTATION.md` must be refreshed once `ProductService` and its tests exist.
+
+## Task 4: slice tests for web, JPA and security
+
+Production code added in `src/main` (the starter classes were empty stubs):
+
+- `ProductController`: `@RestController` at `/api/products` with `GET` (list/search via optional `q` parameter), `GET /{id}`, and `POST` (`@Valid CreateProduct`, returns `201 Created`).
+- `ApiExceptionHandler`: `@RestControllerAdvice` extending `ResponseEntityExceptionHandler`, returning RFC 9457 `application/problem+json` for `MethodArgumentNotValidException` (400 with `errors: [{field, message}]`), `ProductNotFoundException` (404), `InsufficientStockException` (409), and `PriceUnavailableException` (503).
+- `JwtClaims(String username, List<String> roles)` and `JwtException(String message)`.
+- `JwtService`: verifies HS256 JWT tokens against `shop.security.jwt-secret`.
+- `JwtFilter`: `OncePerRequestFilter` reading `Authorization: Bearer <token>`, populating `SecurityContextHolder` on valid claims, and returning `401` `application/problem+json` with `detail` on `JwtException`.
+- `SecurityConfig`: stateless security chain (`SessionCreationPolicy.STATELESS`, `RequestAttributeSecurityContextRepository` with `requireExplicitSave(false)` so `MockMvc`'s `authenticated()` matcher sees the `JwtFilter` principal without creating HTTP sessions), CSRF disabled, `POST`/`DELETE /api/products/**` restricted to `ADMIN`, all other requests authenticated, and a `401` `WWW-Authenticate: Bearer` entry point. `JwtFilter` is wired via `ObjectProvider<JwtFilter>` / `ObjectProvider<JwtService>` so `@WebMvcTest` slices that import only `SecurityConfig` do not require a `JwtService` bean.
+
+Slice tests added in `src/test`:
+
+- `web/ProductControllerTest` (`@WebMvcTest(ProductController.class)` + `@Import(SecurityConfig.class)`, `MockMvcTester`, `@MockitoBean ProductService`): 5 tests covering 200 list, 404 `problem+json`, 400 validation error (`$.errors[0].field == "name"`, no service interaction), 403 for plain user, and 401 when unauthenticated.
+- `repository/ProductRepositoryTest` (`@DataJpaTest`, `@ActiveProfiles("test")`, `TestEntityManager`): 3 tests covering `findByNameContainingIgnoreCase("KEYBOARD")` after `flush()`/`clear()`, `findBySku` present/empty, and `PersistenceException` on duplicate SKU via `persistAndFlush`.
+- `repository/ProductQueryTest` (`@DataJpaTest`, `@ActiveProfiles("test")`, `@Sql("/fixtures/products.sql")`): 1 test asserting `countByPriceCentsLessThan(2000) == 2` against the 3-row SQL fixture.
+- `security/JwtFilterTest` (`@WebMvcTest(ProductController.class)` + `@Import({SecurityConfig.class, JwtFilter.class})`, `MockMvc`, `@MockitoBean ProductService`, `@MockitoBean JwtService`): 3 tests covering missing header (`401`, no `jwt` call), valid `Bearer good` (`200`, `authenticated().withUsername("alice")`), and expired `Bearer old` (`401`, `$.detail == "expired"`).
+
+Timing comparison vs Task 1 (Surefire run):
+
+- Task 1 plain JUnit unit tests (11 tests, no Spring context): `MoneyTest` 0.249 s + `PricingServiceTest` 0.040 s = **0.289 s**.
+- Task 4 Spring Boot slice tests (12 tests):
+  - `ProductQueryTest` (`@DataJpaTest`, cold JPA/Hibernate/H2 startup): 5.463 s
+  - `ProductRepositoryTest` (`@DataJpaTest`, reuses cached JPA context): 0.272 s
+  - `JwtFilterTest` (`@WebMvcTest` + `SecurityConfig` + `JwtFilter`): 2.010 s
+  - `ProductControllerTest` (`@WebMvcTest` + `SecurityConfig`): 0.611 s
+  - Total slice tests: **8.356 s** (~29x slower than Task 1 due to Spring TestContext, Hibernate/H2, and MockMvc/Security filter chain startup; context caching keeps the second `@DataJpaTest` at 0.272 s).
+
+Run: `./mvnw -q test`
+

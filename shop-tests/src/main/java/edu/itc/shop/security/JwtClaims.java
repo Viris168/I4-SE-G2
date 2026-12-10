@@ -1,4 +1,7 @@
 package edu.itc.shop.security;
 
-public record JwtClaims() {
+import java.util.List;
+
+/** Verified claims extracted from a bearer JWT. */
+public record JwtClaims(String username, List<String> roles) {
 }
