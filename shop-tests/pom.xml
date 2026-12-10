@@ -108,6 +108,14 @@
 			<version>4.7.7</version>
 			<scope>test</scope>
 		</dependency>
+
+		<!-- Challenge: end-to-end browser test -->
+		<dependency>
+			<groupId>com.microsoft.playwright</groupId>
+			<artifactId>playwright</artifactId>
+			<version>1.51.0</version>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>
@@ -117,6 +125,13 @@
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
 					<argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+					<includes>
+						<include>**/Test*.java</include>
+						<include>**/*Test.java</include>
+						<include>**/*Tests.java</include>
+						<include>**/*TestCase.java</include>
+						<include>**/*E2E.java</include>
+					</includes>
 				</configuration>
 			</plugin>
 			<plugin>
@@ -201,8 +216,11 @@
 						<param>edu.itc.shop.service.*</param>
 					</targetClasses>
 					<targetTests>
-						<param>edu.itc.shop.*</param>
+						<param>edu.itc.shop.*Test</param>
 					</targetTests>
+					<excludedGroups>
+						<param>e2e</param>
+					</excludedGroups>
 					<outputFormats>
 						<param>HTML</param>
 						<param>XML</param>
@@ -212,5 +230,20 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- Exclude @Tag("e2e") in the default build; skipped when -Dgroups=... is explicitly passed -->
+		<profile>
+			<id>exclude-e2e-by-default</id>
+			<activation>
+				<property>
+					<name>!groups</name>
+				</property>
+			</activation>
+			<properties>
+				<excludedGroups>e2e</excludedGroups>
+			</properties>
+		</profile>
+	</profiles>
 
 </project>

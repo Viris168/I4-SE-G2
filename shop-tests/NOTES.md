@@ -71,38 +71,6 @@ the price API, and lenient stubbing would hide that kind of mistake in future te
 
 Run: `./mvnw -q test -Dtest='ProductServiceTest,MoneyFormatterSpyTest'` (9 + 2 tests).
 
-## Challenge (partial: the parts that do not need Tasks 3 to 5)
-
-Production code added in `src/main`:
-
-- `PriceClient`: `currentPrice(sku)` calls `GET {shop.price-api.base-url}/prices/{sku}` and returns
-  `Money` from the `amount` and `currency` fields; a 5xx answer becomes `PriceUnavailableException`
-  with the status code as message. It takes a `RestClient.Builder`, so Task 5's `@RestClientTest`
-  with `MockRestServiceServer` can bind to it. Needs `spring-boot-starter-restclient` (added to pom.xml).
-- `PriceUnavailableException(String message)`.
-- `application.yml`: the key `shop.pricing.base-url` is renamed `shop.price-api.base-url`, the name the
-  lab uses in `application-test.yml` and in the Task 5 test.
-
-Done:
-
-- **Consumer contract** (`service/PriceClientPactTest`, Pact JVM 4.7.7): two interactions, a 200 with
-  regex matchers on `amount` and `currency` (the only fields `PriceClient` reads), and a 503. Running it
-  writes `target/pacts/shop-price-api.json`; the committed copy is `src/test/resources/pacts/shop-price-api.json`.
-  Run: `./mvnw -q test -Dtest=PriceClientPactTest`.
-- **Regression #103** (`regression/Bug103DiscountRoundingTest`): green from the first run, because the
-  team-written `PricingService.discounted` never had the starter's `HALF_EVEN` bug (it rounds through
-  `Money`, `HALF_UP`). The second test (15 % off 0.50 = 0.43) is the case that fails with any `HALF_EVEN`
-  rounding; 33 % off 10.00 is exactly 6.70 in both modes.
-  Run: `./mvnw -q test -Dtest='edu.itc.shop.regression.**'` (the lab's `regression.*` matches nothing in Surefire 3.5).
-- **Mutation testing**: see `MUTATION.md` (72 % → 98 %, for the classes that exist so far).
-
-Still waiting:
-
-- Regression #101 and #102 need `ProductService.restock` and `search` (Task 3).
-- The Playwright e2e test needs a product page (`/products/KB-01` with an Add to cart button),
-  `ProductRepository.findBySku` and a `SecurityConfig` that lets the page through (Task 4).
-- `MUTATION.md` must be refreshed once `ProductService` and its tests exist.
-
 ## Task 4: slice tests for web, JPA and security
 
 Production code added in `src/main` (the starter classes were empty stubs):
@@ -164,3 +132,58 @@ Three least-covered classes (excluding `ShopApplication`, which is excluded from
 | `edu.itc.shop.service.PriceClient` | 92.3 % | 12 / 13 | `price == null` empty-body guard |
 
 Run: `./mvnw verify` (272 Surefire tests passed including Task 4 slice tests; Failsafe ran 4 `ProductApiIT` tests and skipped 2 `ProductRepositoryPostgresIT` tests locally without Docker; all 6 Failsafe tests run on GitHub Actions where Docker is available).
+
+## Challenge
+
+Production code added/fixed in `src/main`:
+
+- `PriceClient`: `currentPrice(sku)` calls `GET {shop.price-api.base-url}/prices/{sku}` and returns
+  `Money` from the `amount` and `currency` fields; a 5xx answer becomes `PriceUnavailableException`
+  with the status code as message. It takes a `RestClient.Builder`, so Task 5's `@RestClientTest`
+  with `MockRestServiceServer` can bind to it. Needs `spring-boot-starter-restclient` (added to pom.xml).
+- `PriceUnavailableException(String message)`.
+- `application.yml`: the key `shop.pricing.base-url` is renamed `shop.price-api.base-url`, the name the
+  lab uses in `application-test.yml` and in the Task 5 test.
+- `ProductService.search(String)`: trimmed the query (`query.trim()`) before calling
+  `repo.findByNameContainingIgnoreCase`, fixing bug #102.
+- `ProductPageController`: serves `GET /products/{sku}` (`text/html;charset=UTF-8`) rendering the product
+  heading (`<h1>`), formatted price via `MoneyFormatter(Locale.GERMANY)` (`data-testid="product-price"`),
+  `Add to cart` button, and client-side cart counter (`data-testid="cart-count"`).
+- `SecurityConfig`: permitted public `GET /products/**` before the authenticated `/api/**` and `denyAll()` rules.
+- `ShopApplication.seedDefaultCatalogue`: seeds `KB-01` outside the `test` profile so `./mvnw spring-boot:run`
+  serves `/products/KB-01` immediately.
+
+Done:
+
+- **Consumer contract** (`service/PriceClientPactTest`, Pact JVM 4.7.7): two interactions, a 200 with
+  regex matchers on `amount` and `currency` (the only fields `PriceClient` reads), and a 503. Running it
+  writes `target/pacts/shop-price-api.json`; the committed copy is `src/test/resources/pacts/shop-price-api.json`.
+  Run: `./mvnw -q test -Dtest=PriceClientPactTest`.
+- **Regression #101** (`regression/Bug101RestockBelowZeroTest`): green from the first run, because Task 3's
+  `ProductService.restock` already rejects any result below zero (`newStock < 0`). Also covers the
+  exact-zero boundary (`stock 5`, `delta -5` → `0`, saved), which kills PIT's `ConditionalsBoundary` mutant
+  on `restock`.
+- **Regression #102** (`regression/Bug102SearchTrailingSpaceTest`): written and committed in red first
+  (`3a6bb71`, failing because `ProductService.search` did not trim trailing or leading spaces), then fixed
+  in `ProductService.search` (`3340b4a`) so both tests turn green.
+- **Regression #103** (`regression/Bug103DiscountRoundingTest`): green from the first run, because the
+  team-written `PricingService.discounted` never had the starter's `HALF_EVEN` bug (it rounds through
+  `Money`, `HALF_UP`). The second test (15 % off 0.50 = 0.43) is the case that fails with any `HALF_EVEN`
+  rounding; 33 % off 10.00 is exactly 6.70 in both modes.
+  Run all regression tests: `./mvnw -q test -Dtest='edu.itc.shop.regression.**'` (6 tests; the lab's
+  `regression.*` matches nothing in Surefire 3.5).
+- **End-to-end browser test** (`e2e/ProductPageE2E`, Playwright 1.51.0, `@Tag("e2e")`): starts the app on a
+  random port (or targets `-Dshop.url=...` when provided), navigates to `/products/KB-01` in headless
+  Chromium, asserts the `<h1>` heading and **Add to cart** button by ARIA role and `product-price`
+  (`"49,90 €"`) / `cart-count` (`"0"` → `"1"`) by `data-testid` using auto-waiting `PlaywrightAssertions`.
+  Excluded from default builds via the `exclude-e2e-by-default` Maven profile (`!groups`); `web/ProductPageControllerTest`
+  keeps `edu.itc.shop.web` at 100 % JaCoCo coverage during `./mvnw verify`.
+  Run: `./mvnw -q test -Dgroups=e2e` (or `-Dshop.url=http://localhost:8080`).
+- **Mutation testing**: refreshed on the merged codebase — see `MUTATION.md` (72 % → 98 % → 100 %,
+  63/63 mutations killed and 98 % line coverage across `edu.itc.shop.domain.*` and `edu.itc.shop.service.*`).
+
+Final build summary (`./mvnw verify` + `./mvnw -q test -Dgroups=e2e`):
+- Surefire default run: **278 tests** (unit, parameterized/repeated, Mockito, Pact, regression, and web/JPA/security/rest slices) — 0 failures.
+- Failsafe (`*IT`): **6 tests** (4 `ProductApiIT` + 2 `ProductRepositoryPostgresIT`, skipped cleanly when Docker is offline).
+- Playwright E2E (`-Dgroups=e2e`): **1 test** (`ProductPageE2E`) — 0 failures.
+- JaCoCo bundle line coverage: **95.9 %** (307 / 320 lines across 24 checked classes; gate ≥ 80 % met).

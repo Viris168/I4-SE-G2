@@ -11,14 +11,24 @@ Runs `./mvnw -B --no-transfer-progress verify` on `ubuntu-latest` (Temurin JDK 2
 ## How to run
 
 ```bash
-# Run the application (port 8080; /api/** requires a Bearer JWT signed with shop.security.jwt-secret)
+# Run the application (port 8080; /api/** requires a Bearer JWT, GET /products/** is public)
 ./mvnw spring-boot:run
 
-# Run unit tests only (Surefire)
+# Run unit, slice, regression, and Pact contract tests (Surefire; excludes @Tag("e2e") by default)
 ./mvnw test
 
-# Run full verification: unit tests + *IT integration tests (Failsafe) + JaCoCo report & 80% line-coverage gate
+# Run full verification: unit/slice tests + *IT integration tests (Failsafe) + JaCoCo report & 80% line-coverage gate
 ./mvnw verify
+
+# Challenge — install Playwright Chromium once, then run the @Tag("e2e") browser test
+./mvnw exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"
+./mvnw -q test -Dgroups=e2e                                       # self-contained @SpringBootTest(RANDOM_PORT)
+./mvnw -q test -Dgroups=e2e -Dshop.url=http://localhost:8080      # or against a running spring-boot:run instance
+
+# Challenge — run regression suite, Pact contract test, or PIT mutation analysis individually
+./mvnw -q test -Dtest='edu.itc.shop.regression.**'
+./mvnw -q test -Dtest=PriceClientPactTest
+./mvnw test-compile org.pitest:pitest-maven:mutationCoverage
 ```
 
 ### Docker / PostgreSQL fallback
