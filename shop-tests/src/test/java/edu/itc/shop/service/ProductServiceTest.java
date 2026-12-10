@@ -94,7 +94,6 @@ class ProductServiceTest {
         @DisplayName("returns an existing product as a DTO")
         void getReturnsExistingProduct() {
             when(repo.findById(1L)).thenReturn(Optional.of(aProduct().withId(1L).withSku("KB-01").build()));
-            when(prices.currentPrice("KB-01")).thenReturn(Money.of("49.90"));   // strict-stubs demo: never used
 
             ProductDto dto = service.get(1L);
 
