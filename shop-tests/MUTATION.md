@@ -22,7 +22,7 @@ classes; `PriceLine` and the exception classes generate no mutations).
 | Killed | 33 (72 %) | 45 (98 %) | 63 (100 %) |
 | No coverage | 12 | 0 | 0 |
 | Survived | 1 | 1 (equivalent) | 0 |
-| Line coverage of mutated classes | 78 % (83/106) | 96 % (102/106) | 96 % (134/139) |
+| Line coverage of mutated classes | 78 % (83/106) | 96 % (102/106) | 98 % (136/139) |
 | Test strength | 97 % | 98 % | 100 % |
 
 ## Pass 1 survivors and what was done
@@ -40,7 +40,7 @@ classes; `PriceLine` and the exception classes generate no mutations).
 
 ## Pass 2 refresh (after Task 3 and regression tests #101 / #102)
 
-- Package breakdown: `edu.itc.shop.domain` — 4 classes, 36/36 killed (100 %), 66/70 lines covered (94 %);
+- Package breakdown: `edu.itc.shop.domain` — 4 classes, 36/36 killed (100 %), 68/70 lines covered (97 %);
   `edu.itc.shop.service` — 5 classes, 27/27 killed (100 %), 68/69 lines covered (99 %).
 - `ProductService` introduced 14 mutations and all 14 are killed. Notably, the `ConditionalsBoundary`
   mutant on `ProductService.restock` line 62 (`newStock < 0` → `newStock <= 0`) is killed specifically by
@@ -48,9 +48,9 @@ classes; `PriceLine` and the exception classes generate no mutations).
   exercised `+3` and `-10`, so without the boundary regression test that mutant would have survived.
 - `Product` grew by 3 mutations (line 51 stock validation and line 78 `createdAt()`), all killed, and
   former survivor #8 (`stock()` → `0`) is now killed as well.
-- The 5 uncovered lines (134/139) are JPA's `protected Product()` constructor (2 lines), the throw
-  statement inside `Product`'s 4-arg negative-stock guard (its condition mutants are still killed via
-  valid/zero stock calls), `Money`'s blank-currency guard, and `PriceClient`'s empty-body guard.
+- The 3 uncovered lines (136/139) are the throw statement inside `Product`'s 4-arg negative-stock guard
+  (its condition mutants are still killed via valid/zero stock calls), `Money`'s blank-currency guard, and
+  `PriceClient`'s empty-body guard.
 
 Observation: in Pass 1, `Product` initially showed "no coverage" for the SKU check although
 `ProductParamTest.blankSkuIsRejected` exercises it in the normal build. PIT did not attribute that

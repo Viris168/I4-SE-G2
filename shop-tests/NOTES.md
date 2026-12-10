@@ -146,6 +146,12 @@ Production code added/fixed in `src/main`:
   lab uses in `application-test.yml` and in the Task 5 test.
 - `ProductService.search(String)`: trimmed the query (`query.trim()`) before calling
   `repo.findByNameContainingIgnoreCase`, fixing bug #102.
+- `ProductPageController`: serves `GET /products/{sku}` (`text/html;charset=UTF-8`) rendering the product
+  heading (`<h1>`), formatted price via `MoneyFormatter(Locale.GERMANY)` (`data-testid="product-price"`),
+  `Add to cart` button, and client-side cart counter (`data-testid="cart-count"`).
+- `SecurityConfig`: permitted public `GET /products/**` before the authenticated `/api/**` and `denyAll()` rules.
+- `ShopApplication.seedDefaultCatalogue`: seeds `KB-01` outside the `test` profile so `./mvnw spring-boot:run`
+  serves `/products/KB-01` immediately.
 
 Done:
 
@@ -166,5 +172,18 @@ Done:
   rounding; 33 % off 10.00 is exactly 6.70 in both modes.
   Run all regression tests: `./mvnw -q test -Dtest='edu.itc.shop.regression.**'` (6 tests; the lab's
   `regression.*` matches nothing in Surefire 3.5).
-- **Mutation testing**: refreshed after Task 3 and #101/#102 — see `MUTATION.md` (72 % → 98 % → 100 %,
-  63/63 mutations killed across `edu.itc.shop.domain.*` and `edu.itc.shop.service.*`).
+- **End-to-end browser test** (`e2e/ProductPageE2E`, Playwright 1.51.0, `@Tag("e2e")`): starts the app on a
+  random port (or targets `-Dshop.url=...` when provided), navigates to `/products/KB-01` in headless
+  Chromium, asserts the `<h1>` heading and **Add to cart** button by ARIA role and `product-price`
+  (`"49,90 €"`) / `cart-count` (`"0"` → `"1"`) by `data-testid` using auto-waiting `PlaywrightAssertions`.
+  Excluded from default builds via the `exclude-e2e-by-default` Maven profile (`!groups`); `web/ProductPageControllerTest`
+  keeps `edu.itc.shop.web` at 100 % JaCoCo coverage during `./mvnw verify`.
+  Run: `./mvnw -q test -Dgroups=e2e` (or `-Dshop.url=http://localhost:8080`).
+- **Mutation testing**: refreshed on the merged codebase — see `MUTATION.md` (72 % → 98 % → 100 %,
+  63/63 mutations killed and 98 % line coverage across `edu.itc.shop.domain.*` and `edu.itc.shop.service.*`).
+
+Final build summary (`./mvnw verify` + `./mvnw -q test -Dgroups=e2e`):
+- Surefire default run: **278 tests** (unit, parameterized/repeated, Mockito, Pact, regression, and web/JPA/security/rest slices) — 0 failures.
+- Failsafe (`*IT`): **6 tests** (4 `ProductApiIT` + 2 `ProductRepositoryPostgresIT`, skipped cleanly when Docker is offline).
+- Playwright E2E (`-Dgroups=e2e`): **1 test** (`ProductPageE2E`) — 0 failures.
+- JaCoCo bundle line coverage: **95.9 %** (307 / 320 lines across 24 checked classes; gate ≥ 80 % met).

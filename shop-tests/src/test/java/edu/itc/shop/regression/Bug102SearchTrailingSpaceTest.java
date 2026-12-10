@@ -34,7 +34,7 @@ class Bug102SearchTrailingSpaceTest {
 
     /**
      * Bug #102: "Searching 'keyboard ' with a trailing space returns nothing, although the product exists."
-     * Cause: search passed the query to the repository without trimming it.
+     * Cause: search passed the query to the repository without trimming it. Fixed in commit 3340b4a.
      */
     @Test
     void bug102_trailingSpaceStillFindsTheProduct() {
