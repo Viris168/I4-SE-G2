@@ -4,7 +4,7 @@ Spring Boot 4.1.1 · JUnit 6.1.3 · Mockito 5.23 · AssertJ · Testcontainers ·
 
 ## CI Status
 
-GitHub Actions workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — [View workflow runs](https://github.com/Viris168/I4-SE-G2/actions/workflows/ci.yml)
+GitHub Actions workflow: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — [Green CI run #48558248382](https://github.com/Viris168/I4-SE-G2/actions/runs/48558248382) · [All workflow runs](https://github.com/Viris168/I4-SE-G2/actions/workflows/ci.yml)
 
 Runs `./mvnw -B --no-transfer-progress verify` on `ubuntu-latest` (Temurin JDK 25, Docker enabled for `ProductRepositoryPostgresIT`) and uploads `surefire-reports`, `failsafe-reports`, and `target/site/jacoco` on every push and pull request.
 
