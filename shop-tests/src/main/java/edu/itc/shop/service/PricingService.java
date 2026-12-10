@@ -34,6 +34,12 @@ public class PricingService {
         );
     }
 
+    /** Applies a percentage discount to a net amount, rounding half-up to cents. */
+    public Money discounted(Money net, Percent off) {
+        Objects.requireNonNull(net, "net must not be null");
+        return net.percentOff(off);
+    }
+
     private Money vatAmount(Money net, Percent rate) {
         return new Money(net.amount().multiply(rate.asFraction()), net.currency());
     }
