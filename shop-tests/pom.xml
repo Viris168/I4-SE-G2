@@ -75,6 +75,31 @@
 			<artifactId>spring-boot-starter-validation-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-restclient-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-resttestclient</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-testcontainers</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-postgresql</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-junit-jupiter</artifactId>
+			<scope>test</scope>
+		</dependency>
 
 		<!-- Challenge: consumer-driven contract for the price API -->
 		<dependency>
@@ -83,13 +108,38 @@
 			<version>4.7.7</version>
 			<scope>test</scope>
 		</dependency>
+
+		<!-- Challenge: end-to-end browser test -->
+		<dependency>
+			<groupId>com.microsoft.playwright</groupId>
+			<artifactId>playwright</artifactId>
+			<version>1.51.0</version>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+					<includes>
+						<include>**/Test*.java</include>
+						<include>**/*Test.java</include>
+						<include>**/*Tests.java</include>
+						<include>**/*TestCase.java</include>
+						<include>**/*E2E.java</include>
+					</includes>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
+				<configuration>
+					<argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+				</configuration>
 				<executions>
 					<execution>
 						<goals>
@@ -100,8 +150,58 @@
 				</executions>
 			</plugin>
 			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>0.8.14</version>
+				<executions>
+					<execution>
+						<id>prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>report</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>coverage-gate</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>check</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<rule>
+									<element>BUNDLE</element>
+									<limits>
+										<limit>
+											<counter>LINE</counter>
+											<value>COVEREDRATIO</value>
+											<minimum>0.80</minimum>
+										</limit>
+									</limits>
+								</rule>
+							</rules>
+							<excludes>
+								<exclude>**/ShopApplication.class</exclude>
+								<exclude>**/dto/*</exclude>
+							</excludes>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<arguments>
+						<argument>--shop.demo-seed=true</argument>
+					</arguments>
+				</configuration>
 			</plugin>
 			<!-- Challenge: mutation testing, run with ./mvnw test-compile org.pitest:pitest-maven:mutationCoverage -->
 			<plugin>
@@ -121,8 +221,11 @@
 						<param>edu.itc.shop.service.*</param>
 					</targetClasses>
 					<targetTests>
-						<param>edu.itc.shop.*</param>
+						<param>edu.itc.shop.*Test</param>
 					</targetTests>
+					<excludedGroups>
+						<param>e2e</param>
+					</excludedGroups>
 					<outputFormats>
 						<param>HTML</param>
 						<param>XML</param>
@@ -132,5 +235,20 @@
 			</plugin>
 		</plugins>
 	</build>
+
+	<profiles>
+		<!-- Exclude @Tag("e2e") in the default build; skipped when -Dgroups=... is explicitly passed -->
+		<profile>
+			<id>exclude-e2e-by-default</id>
+			<activation>
+				<property>
+					<name>!groups</name>
+				</property>
+			</activation>
+			<properties>
+				<excludedGroups>e2e</excludedGroups>
+			</properties>
+		</profile>
+	</profiles>
 
 </project>

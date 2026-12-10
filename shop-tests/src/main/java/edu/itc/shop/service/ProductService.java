@@ -52,7 +52,7 @@ public class ProductService {
     public List<ProductDto> search(String query) {
         List<Product> found = (query == null || query.isBlank())
                 ? repo.findAll()
-                : repo.findByNameContainingIgnoreCase(query);
+                : repo.findByNameContainingIgnoreCase(query.trim());
         return found.stream().map(ProductDto::from).toList();
     }
 

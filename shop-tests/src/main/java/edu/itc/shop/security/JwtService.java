@@ -1,7 +1,9 @@
 package edu.itc.shop.security;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -13,71 +15,90 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Issues and verifies HS256 JWT tokens for stateless API authentication. */
+/** Issues and verifies HS256 JWT tokens carrying username ({@code sub}), {@code roles} and {@code exp}. */
 @Service
 public class JwtService {
 
     private static final String HMAC_SHA256 = "HmacSHA256";
-    private static final Base64.Decoder URL_DECODER = Base64.getUrlDecoder();
+    private static final String HEADER_B64 = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
+    private static final Duration DEFAULT_TTL = Duration.ofMinutes(15);
 
     private final byte[] secretBytes;
     private final JsonMapper json = new JsonMapper();
 
     public JwtService(
-            @Value("${shop.security.jwt-secret:dev-only-secret-change-in-production-0123456789}") String secret) {
+            @Value("${shop.jwt.secret:${shop.security.jwt-secret:dev-only-secret-change-in-production-0123456789}}")
+            String secret) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalArgumentException("JWT secret must be at least 32 bytes");
+        }
         this.secretBytes = secret.getBytes(StandardCharsets.UTF_8);
     }
 
+    public String issue(String username, List<String> roles) {
+        return issue(username, roles, DEFAULT_TTL);
+    }
+
+    public String issue(String username, List<String> roles, Duration ttl) {
+        Instant now = Instant.now();
+        Map<String, Object> payload = Map.of(
+                "sub", username,
+                "roles", roles,
+                "iat", now.getEpochSecond(),
+                "exp", now.plus(ttl).getEpochSecond());
+        String payloadB64 = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(json.writeValueAsBytes(payload));
+        String signingInput = HEADER_B64 + "." + payloadB64;
+        String sigB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(hmac(signingInput));
+        return signingInput + "." + sigB64;
+    }
+
     public JwtClaims parse(String token) {
-        if (token == null || token.isBlank()) {
-            throw new JwtException("missing token");
-        }
-        String[] parts = token.split("\\.");
+        String[] parts = token == null ? new String[0] : token.split("\\.");
         if (parts.length != 3) {
             throw new JwtException("malformed token");
         }
-        String signingInput = parts[0] + "." + parts[1];
-        byte[] expectedSig = sign(signingInput);
-        byte[] actualSig;
-        try {
-            actualSig = URL_DECODER.decode(parts[2]);
-        } catch (IllegalArgumentException ex) {
-            throw new JwtException("malformed token", ex);
-        }
+        byte[] expectedSig = hmac(parts[0] + "." + parts[1]);
+        byte[] actualSig = decodeUrl(parts[2]);
         if (!MessageDigest.isEqual(expectedSig, actualSig)) {
             throw new JwtException("invalid signature");
         }
-
-        Map<String, Object> payload;
-        try {
-            byte[] payloadBytes = URL_DECODER.decode(parts[1]);
-            payload = json.readValue(payloadBytes, new TypeReference<>() {});
-        } catch (Exception ex) {
-            throw new JwtException("malformed payload", ex);
-        }
-
-        Object expObj = payload.get("exp");
-        if (expObj instanceof Number expNum && Instant.now().getEpochSecond() >= expNum.longValue()) {
+        Map<String, Object> claims = readPayload(parts[1]);
+        Number exp = (Number) claims.get("exp");
+        if (exp == null || Instant.now().getEpochSecond() >= exp.longValue()) {
             throw new JwtException("expired");
         }
-
-        String sub = payload.get("sub") instanceof String s ? s : null;
-        if (sub == null || sub.isBlank()) {
-            throw new JwtException("missing subject");
-        }
-        List<String> roles = payload.get("roles") instanceof List<?> rawRoles
-                ? rawRoles.stream().map(String::valueOf).toList()
+        String sub = (String) claims.get("sub");
+        List<String> roles = claims.get("roles") instanceof List<?> raw
+                ? raw.stream().map(String::valueOf).toList()
                 : List.of();
         return new JwtClaims(sub, roles);
     }
 
-    private byte[] sign(String input) {
+    private byte[] hmac(String data) {
         try {
             Mac mac = Mac.getInstance(HMAC_SHA256);
             mac.init(new SecretKeySpec(secretBytes, HMAC_SHA256));
-            return mac.doFinal(input.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ex) {
-            throw new IllegalStateException("Failed to verify JWT signature", ex);
+            return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("HmacSHA256 unavailable", e);
+        }
+    }
+
+    private Map<String, Object> readPayload(String payloadB64) {
+        try {
+            return json.readValue(decodeUrl(payloadB64), new TypeReference<>() {});
+        } catch (RuntimeException e) {
+            throw new JwtException("malformed payload", e);
+        }
+    }
+
+    private static byte[] decodeUrl(String value) {
+        try {
+            return Base64.getUrlDecoder().decode(value);
+        } catch (IllegalArgumentException e) {
+            throw new JwtException("invalid base64", e);
         }
     }
 }
