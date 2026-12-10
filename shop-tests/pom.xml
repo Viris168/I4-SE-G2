@@ -197,6 +197,11 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<arguments>
+						<argument>--shop.demo-seed=true</argument>
+					</arguments>
+				</configuration>
 			</plugin>
 			<!-- Challenge: mutation testing, run with ./mvnw test-compile org.pitest:pitest-maven:mutationCoverage -->
 			<plugin>
