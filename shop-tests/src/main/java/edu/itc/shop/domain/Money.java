@@ -10,6 +10,9 @@ public record Money(BigDecimal amount, String currency) {
     private static final String DEFAULT_CURRENCY = "EUR";
     private static final int SCALE = 2;
 
+    /** 0.00 EUR. */
+    public static final Money ZERO = new Money(BigDecimal.ZERO, DEFAULT_CURRENCY);
+
     public Money {
         Objects.requireNonNull(amount, "amount must not be null");
         Objects.requireNonNull(currency, "currency must not be null");

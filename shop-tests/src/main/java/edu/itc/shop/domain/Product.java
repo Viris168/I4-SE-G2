@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import java.time.Instant;
 
 /** A product in the catalogue. The SKU is unique and must not be blank; prices are in cents. */
 @Entity
@@ -23,6 +24,8 @@ public class Product {
     private int priceCents;
 
     private int stock;
+
+    private Instant createdAt;
 
     protected Product() {
         // for JPA
@@ -43,6 +46,14 @@ public class Product {
         this.priceCents = priceCents;
     }
 
+    public Product(String sku, String name, int priceCents, int stock) {
+        this(sku, name, priceCents);
+        if (stock < 0) {
+            throw new IllegalArgumentException("Stock must not be negative: " + stock);
+        }
+        this.stock = stock;
+    }
+
     public Long id() {
         return id;
     }
@@ -61,5 +72,19 @@ public class Product {
 
     public int stock() {
         return stock;
+    }
+
+    public Instant createdAt() {
+        return createdAt;
+    }
+
+    /** Records when the product was created; set once by ProductService from its Clock. */
+    public void markCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    /** Sets the new stock level; the caller (ProductService.restock) checks it is not negative. */
+    public void changeStock(int newStock) {
+        this.stock = newStock;
     }
 }
