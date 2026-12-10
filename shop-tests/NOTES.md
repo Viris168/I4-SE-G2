@@ -150,8 +150,8 @@ Production code added/fixed in `src/main`:
   heading (`<h1>`), formatted price via `MoneyFormatter(Locale.GERMANY)` (`data-testid="product-price"`),
   `Add to cart` button, and client-side cart counter (`data-testid="cart-count"`).
 - `SecurityConfig`: permitted public `GET /products/**` before the authenticated `/api/**` and `denyAll()` rules.
-- `ShopApplication.seedDefaultCatalogue`: seeds `KB-01` outside the `test` profile so `./mvnw spring-boot:run`
-  serves `/products/KB-01` immediately.
+- `ShopApplication.seedDefaultCatalogue`: gated by `@ConditionalOnProperty(name = "shop.demo-seed", havingValue = "true")`
+  (passed only by `spring-boot:run`), so it seeds `KB-01` for standalone runs without touching `@DataJpaTest` or Testcontainers tests.
 
 Done:
 

@@ -7,8 +7,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Profile;
 
 @SpringBootApplication
 public class ShopApplication {
@@ -23,9 +23,9 @@ public class ShopApplication {
         return Clock.systemUTC();
     }
 
-    /** Seeds a sample product for local runs (spring-boot:run / manual e2e); no-op in web/rest slices and test profile. */
+    /** Seeds a sample product only when explicitly enabled (e.g. spring-boot:run); never active in tests. */
     @Bean
-    @Profile("!test")
+    @ConditionalOnProperty(name = "shop.demo-seed", havingValue = "true")
     ApplicationRunner seedDefaultCatalogue(ObjectProvider<ProductRepository> repoProvider) {
         return args -> repoProvider.ifAvailable(repo -> {
             if (repo.findBySku("KB-01").isEmpty()) {
