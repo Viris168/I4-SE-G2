@@ -102,3 +102,35 @@ Still waiting:
 - The Playwright e2e test needs a product page (`/products/KB-01` with an Add to cart button),
   `ProductRepository.findBySku` and a `SecurityConfig` that lets the page through (Task 4).
 - `MUTATION.md` must be refreshed once `ProductService` and its tests exist.
+
+## Task 5: integration tests, JaCoCo gate and CI
+
+Production code added in `src/main` (the web and security starter classes were still 4-line stubs on `lab-06`, and `ProductRepository` lacked the PostgreSQL `ILIKE` query):
+
+- `ProductController` (`/api/products`: `GET` list with optional `q`, `GET /{id}`, `POST` returning `201 Created` + `Location`, `PATCH /{id}/stock?delta=`).
+- `ApiExceptionHandler` (`@RestControllerAdvice` mapping `ProductNotFoundException` → 404, `InsufficientStockException` → 409, `PriceUnavailableException` → 503, and validation errors → 400 with `errors` list, all as `application/problem+json`).
+- `JwtClaims`, `JwtException`, `JwtService` (HS256 issue/parse with `exp` check, reading `shop.jwt.secret` or `shop.security.jwt-secret`), `JwtFilter` (`OncePerRequestFilter` setting authentication or answering 401 `problem+json` on `JwtException`), and `SecurityConfig` (stateless JWT chain; `POST`/`PATCH` require `ROLE_ADMIN`, all `/api/**` require authentication, `anyRequest().denyAll()`).
+- `ProductRepository.searchByPattern(String)`: native PostgreSQL `ILIKE` query for `ProductRepositoryPostgresIT`.
+- `src/test/resources/application-test.yml`: H2 in-memory datasource, `create-drop`, test JWT secret, and placeholder price API base URL for `@ActiveProfiles("test")`.
+
+Task 5 tests & build setup:
+
+- `web/ProductApiIT` (`@SpringBootTest(RANDOM_PORT)` + `@AutoConfigureTestRestTemplate` + `@ActiveProfiles("test")` + `@MockitoBean PriceClient`): full-stack round trip (`POST` 201 + `Location` → `GET` 200), `GET /api/products/999` → 404 `ProblemDetail` (`"Product 999 not found"`), plus list, restock, 400/409/503 and 401/403 security flows. Runs under `maven-failsafe-plugin` during `verify`.
+- `repository/ProductRepositoryPostgresIT` (`@DataJpaTest` + `@Testcontainers(disabledWithoutDocker = true)` + `@Container @ServiceConnection PostgreSQLContainer("postgres:17-alpine")`): runs `findByNameContainingIgnoreCase`, `searchByPattern` (`ILIKE`), and `ß` lookup on real PostgreSQL when Docker is running; cleanly skipped (not failed) when Docker is absent.
+- `service/PriceClientTest` (`@RestClientTest(PriceClient.class)` + `MockRestServiceServer`): verifies `GET /prices/KB-01` → `Money.of("49.90")` with `server.verify()`, and maps 500/503 responses to `PriceUnavailableException`. Also verified locally that expecting a mismatched path fails `server.verify()`, then removed the intentionally failing test.
+- `jacoco-maven-plugin:0.8.14`: `prepare-agent` (propagated via `@{argLine}` to both Surefire and Failsafe), `report` and `check` in `verify` enforcing ≥ 80 % bundle line coverage (excluding `ShopApplication` and `**/dto/*`).
+- `.github/workflows/ci.yml`: runs `./mvnw -B --no-transfer-progress verify` on `ubuntu-latest` (JDK 25 Temurin, Maven cache, Docker available so `ProductRepositoryPostgresIT` executes on real Postgres) and uploads `surefire-reports`, `failsafe-reports`, and `target/site/jacoco` with `if: always()`.
+
+### JaCoCo coverage report (`target/site/jacoco/index.html`)
+
+Bundle line coverage across the 23 checked classes: **95.4 %** (267/280 lines covered; gate ≥ 80 % met).
+
+Three least-covered classes (excluding `ShopApplication`, which is excluded from the gate at 50.0 %, 2/4 lines):
+
+| Class | Line coverage | Covered / Total | Uncovered lines |
+|---|---|---|---|
+| `edu.itc.shop.security.JwtException` | 50.0 % | 2 / 4 | `(String, Throwable)` constructor |
+| `edu.itc.shop.security.JwtService` | 83.0 % | 39 / 47 | short-secret constructor guard, `HmacSHA256` catch, malformed base64/payload catches |
+| `edu.itc.shop.service.PriceClient` | 92.3 % | 12 / 13 | `price == null` empty-body guard |
+
+Run: `./mvnw verify` (260 Surefire tests passed; Failsafe ran 4 `ProductApiIT` tests and skipped 2 `ProductRepositoryPostgresIT` tests locally without Docker; all 6 Failsafe tests run on GitHub Actions where Docker is available).
