@@ -133,3 +133,34 @@ Timing comparison vs Task 1 (Surefire run):
 
 Run: `./mvnw -q test`
 
+## Task 5: integration tests, JaCoCo gate and CI
+
+Additional production code merged in `src/main` for Task 5:
+
+- `ProductController`: added `PATCH /api/products/{id}/stock?delta=` for restocking.
+- `JwtService`: added HS256 `issue(username, roles[, ttl])` and support for both `shop.jwt.secret` and `shop.security.jwt-secret`.
+- `SecurityConfig`: restricted `PATCH /api/products/**` to `ROLE_ADMIN` alongside `POST`/`DELETE`, and added a `403` `application/problem+json` access-denied handler.
+- `ProductRepository.searchByPattern(String)`: native PostgreSQL `ILIKE` query for `ProductRepositoryPostgresIT`.
+- `src/test/resources/application-test.yml`: H2 in-memory datasource, `create-drop`, test JWT secret, and placeholder price API base URL for `@ActiveProfiles("test")`.
+
+Task 5 tests & build setup:
+
+- `web/ProductApiIT` (`@SpringBootTest(RANDOM_PORT)` + `@AutoConfigureTestRestTemplate` + `@ActiveProfiles("test")` + `@MockitoBean PriceClient`): full-stack round trip (`POST` 201 + `Location` → `GET` 200), `GET /api/products/999` → 404 `ProblemDetail` (`"Product 999 not found"`), plus list, restock, 400/409/503 and 401/403 security flows. Runs under `maven-failsafe-plugin` during `verify`.
+- `repository/ProductRepositoryPostgresIT` (`@DataJpaTest` + `@Testcontainers(disabledWithoutDocker = true)` + `@Container @ServiceConnection PostgreSQLContainer("postgres:17-alpine")`): runs `findByNameContainingIgnoreCase`, `searchByPattern` (`ILIKE`), and `ß` lookup on real PostgreSQL when Docker is running; cleanly skipped (not failed) when Docker is absent.
+- `service/PriceClientTest` (`@RestClientTest(PriceClient.class)` + `MockRestServiceServer`): verifies `GET /prices/KB-01` → `Money.of("49.90")` with `server.verify()`, and maps 500/503 responses to `PriceUnavailableException`. Also verified locally that expecting a mismatched path fails `server.verify()`, then removed the intentionally failing test.
+- `jacoco-maven-plugin:0.8.14`: `prepare-agent` (propagated via `@{argLine}` to both Surefire and Failsafe), `report` and `check` in `verify` enforcing ≥ 80 % bundle line coverage (excluding `ShopApplication` and `**/dto/*`).
+- `.github/workflows/ci.yml`: runs `./mvnw -B --no-transfer-progress verify` on `ubuntu-latest` (JDK 25 Temurin, Maven cache, Docker available so `ProductRepositoryPostgresIT` executes on real Postgres) and uploads `surefire-reports`, `failsafe-reports`, and `target/site/jacoco` with `if: always()`.
+
+### JaCoCo coverage report (`target/site/jacoco/index.html`)
+
+Bundle line coverage across the 23 checked classes: **95.4 %** (267/280 lines covered; gate ≥ 80 % met).
+
+Three least-covered classes (excluding `ShopApplication`, which is excluded from the gate at 50.0 %, 2/4 lines):
+
+| Class | Line coverage | Covered / Total | Uncovered lines |
+|---|---|---|---|
+| `edu.itc.shop.security.JwtException` | 50.0 % | 2 / 4 | `(String, Throwable)` constructor |
+| `edu.itc.shop.security.JwtService` | 83.0 % | 39 / 47 | short-secret constructor guard, `HmacSHA256` catch, malformed base64/payload catches |
+| `edu.itc.shop.service.PriceClient` | 92.3 % | 12 / 13 | `price == null` empty-body guard |
+
+Run: `./mvnw verify` (272 Surefire tests passed including Task 4 slice tests; Failsafe ran 4 `ProductApiIT` tests and skipped 2 `ProductRepositoryPostgresIT` tests locally without Docker; all 6 Failsafe tests run on GitHub Actions where Docker is available).
